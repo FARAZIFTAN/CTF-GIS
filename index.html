@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GIS Capture The Flag - Indonesia</title>
+    
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" 
+          integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" 
+          crossorigin=""/>
+    
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="style.css">
+    
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" 
+            integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" 
+            crossorigin=""></script>
+</head>
+<body>
+    <!-- Header -->
+    <header class="header">
+        <div class="container">
+            <h1 class="logo">🗺️ GIS CTF Indonesia</h1>
+            <div class="score-board">
+                <span class="score-label">Score:</span>
+                <span class="score-value" id="scoreValue">0</span>
+                <span class="score-total">/ <span id="totalChallenges">0</span></span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Map Container -->
+    <main class="main-content">
+        <div id="map" class="map-container"></div>
+        
+        <!-- Info Panel -->
+        <div class="info-panel">
+            <h3>🎮 Cara Main</h3>
+            <div class="how-to-play">
+                <div class="step">
+                    <span class="step-number">1</span>
+                    <p><strong>Klik marker merah</strong> di peta untuk membuka challenge</p>
+                </div>
+                <div class="step">
+                    <span class="step-number">2</span>
+                    <p><strong>Baca petunjuk</strong> dan pikirkan jawabannya</p>
+                </div>
+                <div class="step">
+                    <span class="step-number">3</span>
+                    <p><strong>Masukkan flag</strong> dengan format <code>CTF{JAWABAN}</code></p>
+                </div>
+                <div class="step">
+                    <span class="step-number">4</span>
+                    <p><strong>Marker jadi hijau</strong> kalau benar! Kumpulkan semua! 🎉</p>
+                </div>
+            </div>
+            
+            <div class="example-box">
+                <h4>💡 Contoh:</h4>
+                <p><strong>Petunjuk:</strong> "Tahun kemerdekaan Indonesia + MONAS"</p>
+                <p><strong>Jawaban:</strong> <code>CTF{1945_MONAS}</code></p>
+            </div>
+            
+            <div class="hint">
+                <strong>📌 Tips:</strong> Gunakan pengetahuan tentang sejarah, geografi, dan fakta unik Indonesia untuk memecahkan setiap challenge!
+            </div>
+        </div>
+    </main>
+
+    <!-- Modal untuk Input Flag -->
+    <div id="flagModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="modalTitle">Challenge</h2>
+                <button class="close-btn" id="closeModal">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="challenge-info">
+                    <p id="challengeDescription"></p>
+                    <div class="difficulty" id="challengeDifficulty"></div>
+                </div>
+                
+                <form id="flagForm" class="flag-form">
+                    <div class="form-group">
+                        <label for="flagInput">Enter Flag:</label>
+                        <input 
+                            type="text" 
+                            id="flagInput" 
+                            class="flag-input" 
+                            placeholder="CTF{...}" 
+                            autocomplete="off"
+                            required
+                        >
+                    </div>
+                    <button type="submit" class="submit-btn">Submit Flag</button>
+                </form>
+                
+                <div id="feedback" class="feedback"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Success Overlay -->
+    <div id="successOverlay" class="success-overlay">
+        <div class="success-content">
+            <div class="success-icon">🎉</div>
+            <h2>Selamat!</h2>
+            <p>Kamu telah menyelesaikan semua challenge!</p>
+            <p class="final-score">Score: <span id="finalScore">0</span></p>
+            <button class="reset-btn" id="resetGame">Main Lagi</button>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <p>&copy; 2026 GIS CTF Indonesia - Educational Purpose</p>
+    </footer>
+
+    <!-- JavaScript -->
+    <script>
+        // ===========================
+        // DATA & MAP CONFIGURATION
+        // ===========================
+        
+        // Data challenges dengan lokasi geografis di Indonesia
+        const challenges = [
+            {
+                id: 1,
+                name: "Monumen Nasional",
+                location: "Jakarta",
+                coordinates: [-6.1754, 106.8272],
+                description: "Temukan flag tersembunyi di jantung ibu kota Indonesia. Petunjuk: Tahun kemerdekaan Indonesia + 'MONAS'",
+                difficulty: "easy",
+                flag: "CTF{1945_MONAS}",
+                solved: false
+            },
+            {
+                id: 2,
+                name: "Gedung Sate",
+                location: "Bandung",
+                coordinates: [-6.9024, 107.6186],
+                description: "Landmark ikonik Bandung. Petunjuk: Bangunan ini terkenal dengan ornamen di atasnya yang menyerupai... tusuk sate!",
+                difficulty: "easy",
+                flag: "CTF{SATE_BANDUNG}",
+                solved: false
+            },
+            {
+                id: 3,
+                name: "Candi Borobudur",
+                location: "Magelang, Jawa Tengah",
+                coordinates: [-7.6079, 110.2038],
+                description: "Candi Buddha terbesar di dunia. Petunjuk: Jumlah stupa utama + nama candi (CAPS)",
+                difficulty: "medium",
+                flag: "CTF{1_BOROBUDUR}",
+                solved: false
+            },
+            {
+                id: 4,
+                name: "Tugu Yogyakarta",
+                location: "Yogyakarta",
+                coordinates: [-7.7828, 110.3670],
+                description: "Simbol kota pelajar. Petunjuk: Nama populer tugu ini + kode pos area JOGJA",
+                difficulty: "medium",
+                flag: "CTF{TUGU_55000}",
+                solved: false
+            },
+            {
+                id: 5,
+                name: "Jembatan Suramadu",
+                location: "Surabaya - Madura",
+                coordinates: [-7.1865, 112.7849],
+                description: "Jembatan terpanjang di Indonesia. Petunjuk: Gabungan 2 kota yang dihubungkan",
+                difficulty: "medium",
+                flag: "CTF{SURABAYA_MADURA}",
+                solved: false
+            },
+            {
+                id: 6,
+                name: "Tanah Lot",
+                location: "Bali",
+                coordinates: [-8.6212, 115.0868],
+                description: "Pura di atas batu karang menghadap laut. Petunjuk: Nama tempat dalam bahasa Indonesia artinya 'tanah di tengah laut'",
+                difficulty: "hard",
+                flag: "CTF{TANAH_LOT_BALI}",
+                solved: false
+            },
+            {
+                id: 7,
+                name: "Bunaken",
+                location: "Sulawesi Utara",
+                coordinates: [1.6173, 124.7631],
+                description: "Surga diving Indonesia. Petunjuk: Nama pulau ini + jenis ekosistem yang terkenal",
+                difficulty: "hard",
+                flag: "CTF{BUNAKEN_CORAL}",
+                solved: false
+            },
+            {
+                id: 8,
+                name: "Raja Ampat",
+                location: "Papua Barat",
+                coordinates: [-0.2381, 130.5198],
+                description: "Kepulauan dengan keanekaragaman hayati laut tertinggi di dunia. Petunjuk: Arti nama dalam bahasa Indonesia",
+                difficulty: "hard",
+                flag: "CTF{EMPAT_RAJA}",
+                solved: false
+            }
+        ];
+
+        // ===========================
+        // MAP FUNCTIONS
+        // ===========================
+        
+        // Inisialisasi peta Leaflet
+        function initMap() {
+            const map = L.map('map').setView([-2.5, 118.0], 5);
+
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+                maxZoom: 19
+            }).addTo(map);
+
+            return map;
+        }
+
+        // Buat custom icon untuk marker
+        function createCustomIcon(solved = false) {
+            const iconColor = solved ? 'green' : 'red';
+            const iconHtml = `
+                <div style="
+                    background-color: ${iconColor};
+                    width: 30px;
+                    height: 30px;
+                    border-radius: 50% 50% 50% 0;
+                    transform: rotate(-45deg);
+                    border: 3px solid white;
+                    box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+                ">
+                    <div style="
+                        position: absolute;
+                        top: 50%;
+                        left: 50%;
+                        transform: translate(-50%, -50%) rotate(45deg);
+                        color: white;
+                        font-size: 16px;
+                        font-weight: bold;
+                    ">${solved ? '✓' : '🚩'}</div>
+                </div>
+            `;
+
+            return L.divIcon({
+                html: iconHtml,
+                className: 'custom-marker',
+                iconSize: [30, 42],
+                iconAnchor: [15, 42],
+                popupAnchor: [0, -42]
+            });
+        }
+
+        // Tambahkan markers untuk setiap challenge
+        function addChallengeMarkers(map) {
+            const markers = [];
+
+            challenges.forEach(challenge => {
+                const marker = L.marker(challenge.coordinates, {
+                    icon: createCustomIcon(challenge.solved),
+                    challengeId: challenge.id
+                }).addTo(map);
+
+                const popupContent = `
+                    <div class="custom-popup">
+                        <h3>${challenge.name}</h3>
+                        <p><strong>📍 ${challenge.location}</strong></p>
+                        <p>Difficulty: <span class="difficulty ${challenge.difficulty}">${challenge.difficulty.toUpperCase()}</span></p>
+                        ${challenge.solved ? 
+                            '<p style="color: #27ae60; font-weight: bold;">✓ Solved!</p>' : 
+                            '<button class="popup-btn" onclick="openChallengeModal(' + challenge.id + ')">Open Challenge</button>'
+                        }
+                    </div>
+                `;
+
+                marker.bindPopup(popupContent, {
+                    maxWidth: 250,
+                    className: 'custom-marker-popup'
+                });
+
+                markers.push({
+                    id: challenge.id,
+                    marker: marker
+                });
+            });
+
+            return markers;
+        }
+
+        // Update marker icon saat challenge solved
+        function updateMarkerIcon(markers, challengeId) {
+            const markerObj = markers.find(m => m.id === challengeId);
+            if (markerObj) {
+                markerObj.marker.setIcon(createCustomIcon(true));
+                
+                const challenge = challenges.find(c => c.id === challengeId);
+                if (challenge) {
+                    const popupContent = `
+                        <div class="custom-popup">
+                            <h3>${challenge.name}</h3>
+                            <p><strong>📍 ${challenge.location}</strong></p>
+                            <p>Difficulty: <span class="difficulty ${challenge.difficulty}">${challenge.difficulty.toUpperCase()}</span></p>
+                            <p style="color: #27ae60; font-weight: bold;">✓ Solved!</p>
+                        </div>
+                    `;
+                    markerObj.marker.setPopupContent(popupContent);
+                }
+            }
+        }
+
+        function getChallengeById(id) {
+            return challenges.find(c => c.id === id);
+        }
+
+        function resetChallenges() {
+            challenges.forEach(challenge => {
+                challenge.solved = false;
+            });
+        }
+
+        // ===========================
+        // MAIN APPLICATION
+        // ===========================
+        
+        let map;
+        let markers = [];
+        let currentChallengeId = null;
+        let score = 0;
+
+        // DOM Elements
+        const flagModal = document.getElementById('flagModal');
+        const modalTitle = document.getElementById('modalTitle');
+        const challengeDescription = document.getElementById('challengeDescription');
+        const challengeDifficulty = document.getElementById('challengeDifficulty');
+        const flagForm = document.getElementById('flagForm');
+        const flagInput = document.getElementById('flagInput');
+        const feedback = document.getElementById('feedback');
+        const closeModalBtn = document.getElementById('closeModal');
+        const scoreValue = document.getElementById('scoreValue');
+        const totalChallenges = document.getElementById('totalChallenges');
+        const successOverlay = document.getElementById('successOverlay');
+        const finalScore = document.getElementById('finalScore');
+        const resetGameBtn = document.getElementById('resetGame');
+
+        // Initialize application
+        function init() {
+            map = initMap();
+            markers = addChallengeMarkers(map);
+            totalChallenges.textContent = challenges.length;
+            setupEventListeners();
+            loadProgress();
+            updateScore();
+        }
+
+        // Setup event listeners
+        function setupEventListeners() {
+            closeModalBtn.addEventListener('click', closeModal);
+            
+            flagModal.addEventListener('click', (e) => {
+                if (e.target === flagModal) {
+                    closeModal();
+                }
+            });
+            
+            flagForm.addEventListener('submit', handleFlagSubmit);
+            resetGameBtn.addEventListener('click', handleResetGame);
+            
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') {
+                    closeModal();
+                }
+            });
+        }
+
+        // Open challenge modal
+        window.openChallengeModal = function(challengeId) {
+            const challenge = getChallengeById(challengeId);
+            
+            if (!challenge) return;
+            
+            if (challenge.solved) {
+                showNotification('Challenge ini sudah diselesaikan! ✓', 'success');
+                return;
+            }
+            
+            currentChallengeId = challengeId;
+            
+            modalTitle.textContent = challenge.name;
+            challengeDescription.textContent = challenge.description;
+            challengeDifficulty.textContent = challenge.difficulty.toUpperCase();
+            challengeDifficulty.className = `difficulty ${challenge.difficulty}`;
+            
+            flagInput.value = '';
+            feedback.className = 'feedback hidden';
+            
+            flagModal.classList.add('active');
+            flagInput.focus();
+        };
+
+        // Close modal
+        function closeModal() {
+            flagModal.classList.remove('active');
+            currentChallengeId = null;
+        }
+
+        // Handle flag submission
+        function handleFlagSubmit(e) {
+            e.preventDefault();
+            
+            const submittedFlag = flagInput.value.trim();
+            const challenge = getChallengeById(currentChallengeId);
+            
+            if (!challenge) return;
+            
+            if (submittedFlag === challenge.flag) {
+                challenge.solved = true;
+                score++;
+                
+                updateScore();
+                updateMarkerIcon(markers, currentChallengeId);
+                saveProgress();
+                
+                showFeedback('🎉 Correct! Flag accepted!', 'success');
+                
+                setTimeout(() => {
+                    closeModal();
+                    
+                    if (isAllChallengesSolved()) {
+                        showSuccessOverlay();
+                    }
+                }, 1500);
+                
+            } else {
+                showFeedback('❌ Incorrect flag. Try again!', 'error');
+                
+                flagInput.style.animation = 'shake 0.5s';
+                setTimeout(() => {
+                    flagInput.style.animation = '';
+                }, 500);
+            }
+        }
+
+        // Show feedback message
+        function showFeedback(message, type) {
+            feedback.textContent = message;
+            feedback.className = `feedback ${type}`;
+        }
+
+        // Update score display
+        function updateScore() {
+            scoreValue.textContent = score;
+        }
+
+        // Check if all challenges are solved
+        function isAllChallengesSolved() {
+            return challenges.every(c => c.solved);
+        }
+
+        // Show success overlay
+        function showSuccessOverlay() {
+            finalScore.textContent = `${score} / ${challenges.length}`;
+            successOverlay.classList.add('active');
+            createConfetti();
+        }
+
+        // Confetti effect
+        function createConfetti() {
+            const colors = ['#2ecc71', '#3498db', '#f39c12', '#e74c3c', '#9b59b6'];
+            const confettiCount = 50;
+            
+            for (let i = 0; i < confettiCount; i++) {
+                setTimeout(() => {
+                    const confetti = document.createElement('div');
+                    confetti.style.position = 'fixed';
+                    confetti.style.width = '10px';
+                    confetti.style.height = '10px';
+                    confetti.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                    confetti.style.left = Math.random() * window.innerWidth + 'px';
+                    confetti.style.top = '-10px';
+                    confetti.style.opacity = '1';
+                    confetti.style.borderRadius = '50%';
+                    confetti.style.pointerEvents = 'none';
+                    confetti.style.zIndex = '4000';
+                    
+                    document.body.appendChild(confetti);
+                    
+                    const duration = 3000 + Math.random() * 2000;
+                    const xMovement = (Math.random() - 0.5) * 200;
+                    
+                    confetti.animate([
+                        { 
+                            transform: 'translateY(0px) translateX(0px) rotate(0deg)',
+                            opacity: 1
+                        },
+                        { 
+                            transform: `translateY(${window.innerHeight}px) translateX(${xMovement}px) rotate(${Math.random() * 720}deg)`,
+                            opacity: 0
+                        }
+                    ], {
+                        duration: duration,
+                        easing: 'cubic-bezier(0.25, 0.46, 0.45, 0.94)'
+                    }).onfinish = () => {
+                        confetti.remove();
+                    };
+                }, i * 30);
+            }
+        }
+
+        // Handle reset game
+        function handleResetGame() {
+            score = 0;
+            currentChallengeId = null;
+            
+            resetChallenges();
+            localStorage.removeItem('ctf_gis_progress');
+            successOverlay.classList.remove('active');
+            updateScore();
+            
+            markers.forEach(markerObj => {
+                map.removeLayer(markerObj.marker);
+            });
+            markers = addChallengeMarkers(map);
+            
+            showNotification('Game has been reset!', 'success');
+        }
+
+        // Show notification
+        function showNotification(message, type = 'success') {
+            const notification = document.createElement('div');
+            notification.textContent = message;
+            notification.style.cssText = `
+                position: fixed;
+                top: 100px;
+                right: 20px;
+                padding: 15px 25px;
+                background: ${type === 'success' ? '#2ecc71' : '#e74c3c'};
+                color: white;
+                border-radius: 8px;
+                box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+                z-index: 5000;
+                font-weight: 600;
+                animation: slideInRight 0.3s ease;
+            `;
+            
+            document.body.appendChild(notification);
+            
+            setTimeout(() => {
+                notification.style.animation = 'slideOutRight 0.3s ease';
+                setTimeout(() => {
+                    notification.remove();
+                }, 300);
+            }, 3000);
+        }
+
+        // Save progress to localStorage
+        function saveProgress() {
+            const progress = {
+                score: score,
+                solvedChallenges: challenges.filter(c => c.solved).map(c => c.id)
+            };
+            localStorage.setItem('ctf_gis_progress', JSON.stringify(progress));
+        }
+
+        // Load progress from localStorage
+        function loadProgress() {
+            const savedProgress = localStorage.getItem('ctf_gis_progress');
+            
+            if (savedProgress) {
+                try {
+                    const progress = JSON.parse(savedProgress);
+                    
+                    progress.solvedChallenges.forEach(id => {
+                        const challenge = getChallengeById(id);
+                        if (challenge) {
+                            challenge.solved = true;
+                            updateMarkerIcon(markers, id);
+                        }
+                    });
+                    
+                    score = progress.score;
+                    updateScore();
+                    
+                    console.log('Progress loaded from localStorage');
+                } catch (error) {
+                    console.error('Error loading progress:', error);
+                }
+            }
+        }
+
+        // Add CSS animations
+        const style = document.createElement('style');
+        style.textContent = `
+            @keyframes shake {
+                0%, 100% { transform: translateX(0); }
+                10%, 30%, 50%, 70%, 90% { transform: translateX(-5px); }
+                20%, 40%, 60%, 80% { transform: translateX(5px); }
+            }
+            
+            @keyframes slideInRight {
+                from {
+                    transform: translateX(400px);
+                    opacity: 0;
+                }
+                to {
+                    transform: translateX(0);
+                    opacity: 1;
+                }
+            }
+            
+            @keyframes slideOutRight {
+                from {
+                    transform: translateX(0);
+                    opacity: 1;
+                }
+                to {
+                    transform: translateX(400px);
+                    opacity: 0;
+                }
+            }
+        `;
+        document.head.appendChild(style);
+
+        // Initialize app when DOM is ready
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', init);
+        } else {
+            init();
+        }
+
+        // Debug helper
+        window.ctfDebug = {
+            challenges,
+            getScore: () => score,
+            resetGame: handleResetGame
+        };
+    </script>
+</body>
+</html>
